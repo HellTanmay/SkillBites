@@ -4,8 +4,7 @@ import { toast } from "react-hot-toast";
 import { useDispatch, useSelector } from "react-redux";
 import { deleteCourse, fetchMyCourse } from "../Components/Store/CourseSlice";
 import { RiDeleteBin2Line } from "react-icons/ri";
-import { useEffect } from "react";
-import { fetchUser } from "../Components/Store/UserSlice";
+
 
 export default function Course({
   title,
@@ -21,85 +20,131 @@ export default function Course({
   const role = useSelector((state) => state.User.role);
 
   async function handleDelete(courseId) {
-    if (window.confirm("Do u really want to delete this course")) {
+    if (window.confirm("Delete this course?")) {
       const res = await dispatch(deleteCourse(courseId));
-      console.log(res);
       if (res?.payload?.success) {
         dispatch(fetchMyCourse());
         toast.success(res?.payload?.message, { position: "top-center" });
       }
     }
   }
-  useEffect(() => {
-    dispatch(fetchUser());
-  }, []);
+
   const link =
     source === "myCourse" ? `/myCourse/view/${_id}` : `/course/${_id}`;
   return (
-    <>
-      <div className="course-card card">     
-          <img src={cover}
-            alt="img"width='100%'
-            />
-        <div className="car-body">
-          <h4 className="card-title fw-bold "
-            style={{
-              fontFamily: "Teko",
-             
-              fontWeight: "400",
-            }}>
-            {title}
-          </h4>
-          <div className="d-flex flex-row justify-content-between">
-            <span className=""
-              style={{
-                fontSize: '13px',
-                color: "grey",
-                marginLeft: "0",
-                marginTop: "",
-              }}>
-              <FaUserGraduate /> {author.username}
-            </span>
-            {source === "myCourse" && role === "Instructor" && (
-              <span style={{ color: "red", cursor: "pointer", float: "right" }}>
-                <RiDeleteBin2Line onClick={() => handleDelete(_id)} />
-              </span>
-            )}
-          </div>
-          <hr />
-          {source === "myCourse" && !approved ? (
-            <div className="d-flex flex-column justify-content-center"
-              style={{ alignItems: "center" }}>
-              <img src="/Assets/pending.gif" width="40px" alt="pending"></img>
-              <p>Waiting for approval...</p>
-            </div>
-          ) : (
-            <div className="card-text">
-              <p>{summary}</p>
-              <hr />
-            </div>
-          )}
+  <div className="course-card-modern">
 
-          <div className="course-price d-flex ">
-            <span className=" "
-              style={{
-                fontFamily: "Teko",
-                fontSize: "25px",
-                fontWeight: "bold",
-               
-              }}
-            >
-              ₹{price?.toLocaleString("en-IN")}{" "}
-            </span>
-            <Link to={link}
-              className="btn btn-primary"
-              style={{ width: "110px", height: "40px",  }}
-            >
-              {source === "myCourse" ? "Watch" : "Explore"}
-            </Link>
-          </div>
-        </div>
+    <div className="course-image">
+
+      <img
+        loading="lazy"
+        src={cover}
+        alt={title}
+      />
+
+      {!approved && source === "myCourse" && (
+        <span className="course-status">
+
+          Pending
+
+        </span>
+      )}
+
+    </div>
+
+    <div className="course-body">
+
+      <div className="course-header">
+
+        <h3>{title}</h3>
+
+        {source === "myCourse" &&
+          role === "Instructor" && (
+
+          <button
+            aria-label={`Delete ${title}`}
+            className="delete-btn"
+            onClick={() => handleDelete(_id)}
+          >
+
+            <RiDeleteBin2Line />
+
+          </button>
+
+        )}
+
       </div>
-    </>
-  );
+
+      <div className="course-author">
+
+        <FaUserGraduate />
+
+        <span>
+
+          {author?.username || "Instructor"}
+
+        </span>
+
+      </div>
+
+      {source === "myCourse" && !approved ?
+
+      (
+
+        <div className="pending-course">
+
+          <img
+            src="/Assets/pending.gif"
+            alt="Pending"
+          />
+
+          <p>
+
+            Waiting for approval
+
+          </p>
+
+        </div>
+
+      )
+
+      :
+
+      (
+
+        <p className="course-summary">
+
+          {summary}
+
+        </p>
+
+      )}
+
+      <div className="course-footer">
+
+        <span className="course-price">
+
+          {price == null ? "" : Number(price) === 0 ? "Free" : `₹${Number(price).toLocaleString("en-IN")}`}
+
+        </span>
+
+        <Link
+          to={link}
+          className="course-btn"
+        >
+
+          {source === "myCourse"
+
+            ? "Watch"
+
+            : "Explore"}
+
+        </Link>
+
+      </div>
+
+    </div>
+
+  </div>
+);
 }

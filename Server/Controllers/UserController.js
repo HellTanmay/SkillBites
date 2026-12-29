@@ -6,7 +6,8 @@ import Course from "../Models/Course.js";
 import fs from "fs";
 import bcrypt from "bcryptjs";
 import cloudinary from "../cloudinary.js";
-import { Token, refreshToken } from "../Middleware/authMid.js";
+import { startSession } from "../Middleware/authMid.js";
+import { randomInt } from "node:crypto";
 import AppError from "../utils/error.js";
 import sendEmail from "../utils/sendMail.js";
 
@@ -14,19 +15,20 @@ import sendEmail from "../utils/sendMail.js";
 export const register = async (req, res, next) => {
   try {
     const { username, email, password, role } = req.body;
+    if (!["Instructor", "Student"].includes(role) || typeof password !== "string" || typeof email !== "string") throw new AppError("Invalid registration", 400);
     const userDoc = await User.create({
       username,
       email,
       password,
       role,
     });
-    const otp = Math.floor(1000 + Math.random() * 9000);
-    const hashedOtp = await bcrypt.hashSync(otp.toString(), 10);
-    const verification = await Verification.create({
+    const otp = randomInt(1000, 10000);
+    const hashedOtp = await bcrypt.hash(otp.toString(), 10);
+    await Verification.create({
       userId: userDoc._id,
       otp: hashedOtp,
     });
-    verification.save();
+
     await sendEmail(
       email,
       "Verification Email",
@@ -46,62 +48,41 @@ export const register = async (req, res, next) => {
 export const verifyEmail = async (req, res, next) => {
   try {
     const { email, otp } = req.body;
-    const user = await User.findOne({ email });
-    if (!email || !otp) {
-      throw new AppError("Try again", 400);
+    if (typeof email !== "string" || !/^[0-9]{4}$/.test(String(otp))) throw new AppError("Invalid code", 400);
+    const user = await User.findOne({ email, verified: false });
+    if (!user) throw new AppError("Invalid code", 400);
+    const verification = await Verification.findOneAndUpdate({
+      userId: user.id, createdAt: { $gt: new Date(Date.now() - 600000) },
+      $or: [{ attempts: { $lt: 5 } }, { attempts: { $exists: false } }]
+    }, { $inc: { attempts: 1 } });
+    if (!verification || !await bcrypt.compare(String(otp), verification.otp)) {
+      throw new AppError("Invalid or expired code", 400);
     }
-    const verification = await Verification.findOne({ userId: user._id});
-  
-    if (!verification) {
-      throw new AppError("Token expired!", 404);
-    }
-    const isOtpMatch = await bcrypt.compare(otp.toString(), verification.otp);
-    if (!isOtpMatch) {
-      throw new AppError("Invalid otp");
-    }
-    await User.updateOne({ _id: user._id }, { verified: true });
-    await verification.deleteOne({ userId: user._id });
-
-    const token = Token(user);
-    res.cookie("token", token, {       
-      maxAge: 10*60*1000,
-      secure:process.env.NODE_ENV='production',
-      httpOnly: true,
-      sameSite:process.env.NODE_ENV === 'production' ? 'None' : 'Lax'
-    });
-   
-    res.cookie("refresh", refresh, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
-      maxAge: 7 * 24 * 60 * 60 * 1000, 
-      sameSite:process.env.NODE_ENV === 'production' ? 'None' : 'Lax'
-
-    });
-    res.status(200).json({
-      success: true,
-      message: "OTP verified successfully",
-      data: token,
-    });
-  } catch (error) {
-    next(error);
-  }
+    const consumed = await Verification.deleteOne({ _id: verification._id, otp: verification.otp });
+    if (!consumed.deletedCount) throw new AppError("Code already used", 400);
+    user.verified = true;
+    await user.save();
+    await startSession(req, res, user);
+    res.json({ success: true, role: user.role, message: "OTP verified successfully" });
+  } catch (error) { next(error); }
 };
 
 export const resend_otp = async (req, res, next) => {
   try {
     const {  email } = req.body;
-    const user =await User.findOne({email});
+    if (typeof email !== "string") throw new AppError("Invalid email", 400);
+    const user = await User.findOne({email, verified: false});
     if (!user) {
       throw new AppError("User not found", 404);
     }
-    const otp = Math.floor(1000 + Math.random() * 9000);
+    const otp = randomInt(1000, 10000);
     const hashedOtp = await bcrypt.hash(otp.toString(), 10);
 
-     await Verification.findOneAndUpdate(
-      { userId: user._id },
-      { otp: hashedOtp },
-      { new: true, upsert: true }
-    );
+    const existing = await Verification.findOne({ userId: user.id });
+    if (existing && Date.now() - existing.createdAt.getTime() < 60000) throw new AppError("Wait a minute before requesting another code", 429);
+    await Verification.findOneAndReplace({ userId: user.id }, {
+      userId: user.id, otp: hashedOtp, attempts: 0, createdAt: new Date()
+    }, { upsert: true });
     await sendEmail(
         email,
       "Resend Verification Email",
@@ -117,72 +98,17 @@ export const resend_otp = async (req, res, next) => {
   }
 };
 
-export const login=async(req,res,next)=>{
-    try {
-        const { email, password } = req.body;
-        const userDoc = await User.findOne({ email });
-        if (!userDoc) {
-          throw new AppError("User not found", 404);
-        }
-        if (userDoc.verified === false) {
-          return res.status(200).json({
-              success: "verify",
-              data: userDoc.email,
-              message: "User not verified. Please complete the OTP verification.",
-            });
-        } else {
-          const passOk = bcrypt.compareSync(password, userDoc.password);
-          if (passOk) {
-            const token = Token(userDoc);
-            const refresh = refreshToken(userDoc);
-
-           res.cookie("token", token, {       
-              maxAge: 10*60*1000,
-              secure:process.env.NODE_ENV='production',
-              httpOnly: true,
-              sameSite:process.env.NODE_ENV === 'production' ? 'None' : 'Lax'
-            });
-           
-            res.cookie("refresh", refresh, {
-              httpOnly: true,
-              secure: process.env.NODE_ENV === 'production',
-              maxAge: 7 * 24 * 60 * 60 * 1000, 
-              sameSite:process.env.NODE_ENV === 'production' ? 'None' : 'Lax'
-
-            });
-            res.status(200).json({ success: true, token,refresh, role: userDoc.role });
-          } else {
-            throw new AppError("Wrong password", 400);
-          }
-        }
-      } catch (err) {
-        next(err);
-      }
+export async function login(req, res) {
+  const { email, password } = req.body;
+  if (typeof email !== "string" || typeof password !== "string") throw new AppError("Invalid credentials", 400);
+  const user = await User.findOne({ email });
+  if (!user || !await bcrypt.compare(password, user.password)) throw new AppError("Invalid email or password", 401);
+  if (!user.verified) return res.json({ success: "verify", data: user.email, message: "Please verify your email" });
+  await startSession(req, res, user);
+  res.json({ success: true, role: user.role });
 }
 
-
-
-export const verify=async(req,res,next)=>{
-    const info = req.user;
-    res.status(200).json(info);
-}
-
-export const refresh=async(req,res,next)=>{
-  try {
-    const info=req.user
-    const token=Token(info)
-    
-    res.cookie("token",token,{
-      httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
-      sameSite:process.env.NODE_ENV === 'production' ? 'None' : 'Lax',
-      maxAge:   10 * 60 * 1000, 
-    })
-    res.json({success:true})
-  } catch (error) {
-    next(error)
-  }
-}
+export const verify = (req, res) => res.json(req.user);
 
 export const profile=async(req,res,next)=>{
     try {
@@ -202,7 +128,7 @@ export const profile=async(req,res,next)=>{
 export const userProfile=async(req,res,next)=>{
   try {
       let {userId} = req.query;
-      const userDoc = await User.findById(userId).select("-password");
+      const userDoc = await User.findById(userId).select("username photo bio role");
       if (!userDoc) {
         throw new AppError("User not found", 404);
       } else {
@@ -231,14 +157,16 @@ export const editProfile=async(req,res,next)=>{
 
       const updateData = {
         ...(imageUrl && { photo: imageUrl }),
-        ...req.body,
+        ...Object.fromEntries(["username", "phone", "gender", "bio", "address"]
+          .filter(key => typeof req.body[key] === "string").map(key => [key, req.body[key]])),
       };
       const info = req.user;
       const userDoc = await User.findByIdAndUpdate(info.id, updateData, {
-        new: true,
+        returnDocument: 'after',
         runValidators: true,
       });
-      res.status(200).json({ success: true, userDoc });
+      if (!userDoc) throw new AppError("User not found", 404);
+      res.json({ success: true });
     } catch (err) {
       next(err);
     }
@@ -277,19 +205,3 @@ export const getAllUser=async(req,res,next)=>{
       }
 }
 
-export const Logout=async(req,res,next)=>{
-  res.cookie("token", "", {
-    maxAge: 0,
-    secure:process.env.NODE_ENV='production',
-    httpOnly: true,
-    sameSite: process.env.NODE_ENV === 'production' ? 'None' : 'Lax' 
-  });
-  res.cookie("refresh", "", {
-    maxAge: 0,
-    secure:process.env.NODE_ENV='production',
-    httpOnly: true,
-    sameSite: process.env.NODE_ENV === 'production' ? 'None' : 'Lax' 
-  });
-  
-  res.status(200).json({success:true,message:'Logged out'})
-}

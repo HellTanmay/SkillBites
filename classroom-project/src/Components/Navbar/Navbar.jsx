@@ -1,109 +1,90 @@
+import { useEffect, useState } from "react";
+import { NavLink, useLocation } from "react-router-dom";
+import { FiArrowUpRight, FiGrid, FiMenu, FiX } from "react-icons/fi";
+import { useDispatch, useSelector } from "react-redux";
+import { LoggedOut } from "../Store/UserSlice";
 import "./Navbar.css";
-import React, { useContext, useEffect } from "react";
-import { NavLink} from "react-router-dom";
-import { FiMenu } from "react-icons/fi";
-import { fetchCourse } from "../Store/CourseSlice";
-import {useDispatch,useSelector} from 'react-redux'
-import { LoggedIn, LoggedOut } from "../Store/UserSlice";
+import { toast } from "react-hot-toast";
 
-function Navbar({onIcon}){ 
+export default function Navbar({ onIcon, sidebarOpen }) {
+  const dispatch = useDispatch();
+  const location = useLocation();
+  const [expanded, setExpanded] = useState(false);
+  const { isLoggedIn, loading, role } = useSelector((state) => state.User);
 
-const dispatch=useDispatch()
-const state=useSelector((state)=>state)
-const isLoggedIn=state.User.isLoggedIn;
-const loading=state.User.loading;
-const role=state.User.role
 
-  useEffect(()=>{
-   dispatch(LoggedIn())
-  },[]);
-  
- async function logout(){
-    const res=await dispatch(LoggedOut())
-    if(res?.payload?.success){
-      window.location.href="/";
-    }
+
+  useEffect(() => {
+    setExpanded(false);
+  }, [location.pathname]);
+
+  function closeMenu() {
+    setExpanded(false);
   }
 
-  
+  async function logout() {
+    const result = await dispatch(LoggedOut());
+
+    if (result.payload?.success) {
+      window.location.href = "/";
+    } else toast.error("Could not sign out. Please retry.");
+  }
+
   return (
-    <>
-      <nav className="Nav navbar navbar-expand-lg navbar-dark bg-dark fixed-top"style={{zIndex:"5"}} >
-        <div className="container-fluid">
-          {isLoggedIn&&(
-        <div className={"menu-bar"}>
-        <FiMenu onClick={onIcon}/>
-        </div> )}   
-          <NavLink className="brand navbar-brand" to="/">
-            <span style={{border:'1px solid', borderRadius:'50%',padding:'3px'}}>
-              <img src='/Assets/Logo2.png'width='30px'height='20px'alt='skillBites'/></span>
-            <span style={{marginTop:'3px', marginLeft:'7px',fontWeight:'bold',fontSize:'24px'}}>SkillBites</span>
-          </NavLink>
-      
-        
-         
-          <button
-            className="navbar-toggler"
-            type="button"
-            data-bs-toggle="collapse"
-            data-bs-target="#navbarSupportedContent"
-            aria-controls="navbarSupportedContent"
-            aria-expanded="false"
-            aria-label="Toggle navigation"
-          >
-            <span className="navbar-toggler-icon"></span>
-          </button>
-           
-          <div className="collapse navbar-collapse " id="navbarSupportedContent"style={{zIndex:1004}}>
-     
-            <ul className="navbar-nav mb-2 mb-lg-0 ms-auto  ">
-                
-              <li className="nav-item li-item">
-                <NavLink className="nav-link " to="/">
-                 Home
-                </NavLink>
-              </li>
-             
-             {role!=='Admin'&&( <li className="nav-item li-item">
-                <NavLink className="nav-link " to="/contact">
-                Contact
-                </NavLink>
-              </li>)}
-              {isLoggedIn && !loading&&(
-                <>
-             {role!=='Admin'&& <li className="nav-item li-item">
-                <NavLink className="nav-link " to="/course"onClick={fetchCourse}>
-                  Course List
-                </NavLink>
-              </li>}
-              
-                <li className="nav-item li-item">
-                <span className="btn btn-md btn-danger " onClick={logout}>Logout</span>
-                </li>
-                </>
-              )}
-              {!isLoggedIn && !loading&&(
-                <>
-              <li className="nav-item li-item">
-                <NavLink className=" btn btn-md btn-primary  " to="/Login">
-                  Login
-                </NavLink>
-               
-              </li>
-              <li className="nav-item li-item">
-                <NavLink className=" btn btn-md btn-primary " to="/Signup">
-                  Signup
-                </NavLink>
-                
-              </li>
+    <nav className="site-nav" aria-label="Main navigation" onKeyDown={(event) => {
+      if (event.key === "Escape" && expanded) {
+        closeMenu();
+        event.currentTarget.querySelector(".site-menu-toggle").focus();
+      }
+    }}>
+      <div className="site-nav-inner">
+        <NavLink className="site-brand" to="/" end onClick={closeMenu}>
+          <img src="/skillbites-36.png" srcSet="/skillbites-192.png 2x" alt="" width="36" height="36" />
+          <span>SkillBites</span>
+        </NavLink>
+
+        <button
+          type="button"
+          className="site-menu-toggle"
+          aria-expanded={expanded}
+          aria-controls="site-navigation-links"
+          aria-label={expanded ? "Close navigation" : "Open navigation"}
+          onClick={() => setExpanded((open) => !open)}
+        >
+          {expanded ? <FiX aria-hidden="true" /> : <FiMenu aria-hidden="true" />}
+        </button>
+
+        <div className={`site-nav-links${expanded ? " is-open" : ""}`} id="site-navigation-links">
+          <div className="site-nav-pages">
+            <NavLink to="/" end onClick={closeMenu}>Home</NavLink>
+            {role !== "Admin" && <>
+              <NavLink to="/course" end onClick={closeMenu}>
+                Courses
+              </NavLink>
+              <NavLink to="/contact" onClick={closeMenu}>Contact</NavLink>
+            </>}
+          </div>
+
+          <div className="site-nav-account">
+            {isLoggedIn ? (
+              <>
+                <button type="button" aria-expanded={sidebarOpen} aria-controls="account-navigation" onClick={() => {
+                  setExpanded(false);
+                  onIcon();
+                }}>
+                  <FiGrid aria-hidden="true" /> Workspace
+                </button>
+                <button type="button" className="site-nav-cta" onClick={logout} disabled={loading}>Log out</button>
               </>
-              )}
-            </ul>
+            ) : (
+              <>
+                <NavLink to="/Login" onClick={closeMenu}>Log in</NavLink>
+                <NavLink className="site-nav-cta" to="/Signup" onClick={closeMenu}>Sign up <FiArrowUpRight aria-hidden="true" /></NavLink>
+              </>
+            )}
           </div>
         </div>
-      </nav>
-    </>
+      </div>
+    </nav>
   );
-};
-
-export default Navbar;
+}

@@ -3,7 +3,7 @@ import Course from "../Models/Course.js";
 import User from "../Models/user.js";
 import AppError from "../utils/error.js";
 import fs from "fs";
-import xlsx from 'xlsx'
+import { readQuiz } from "../utils/quizWorkbook.js";
 import {getVideoDurationInSeconds} from 'get-video-duration'
 
 
@@ -56,7 +56,7 @@ export const fetchLectures = async (req, res, next) => {
         course.recordings.sort(
           (a, b) => new Date(a.createdAt) - new Date(b.createdAt)
         );
-        res.status(200).json({ status: true, data: course.recordings });
+        res.status(200).json({ status: true, data: course.recordings.map(row => ({ ...row.toObject(), watched: row.watched.filter(id => String(id) === req.user.id) })) });
       } catch (err) {
         next(err);
       }
@@ -93,7 +93,7 @@ export const updateLecture = async (req, res, next) => {
           throw new AppError("Already marked", 404);
         }
         await course.save();
-        res.status(200).json({ success: true, data: course.recordings });
+        res.status(200).json({ success: true, data: course.recordings.map(row => ({ ...row.toObject(), watched: row.watched.filter(id => String(id) === req.user.id) })) });
       } catch (err) {
         next(err);
       }
@@ -188,7 +188,7 @@ export const fetchAssignments = async (req, res, next) => {
         course.assignments.sort(
           (a, b) => new Date(a.createdAt) - new Date(b.createdAt)
         );
-        return res.status(200).json({ status: true, data: course.assignments });
+        return res.status(200).json({ status: true, data: req.user.role === "Instructor" ? course.assignments : course.assignments.map(row => ({ ...row.toObject(), submit: row.submit.filter(entry => String(entry.student) === user) })) });
       } catch (err) {
         next(err);
       }
@@ -364,47 +364,30 @@ export const getCourseContent=async(req,res,next)=>{
     if(!course){
       throw new AppError("Course not found", 404);
     }
-    const lectures=  course.recordings
- 
-  const lecturesWithDuration =await Promise.all(lectures.map( async(lecture) => {
-    const duration = await getVideoDurationInSeconds(lecture.file.secure_url);
-    const title= lecture.filename
-    const createdAt= lecture.createdAt
-    return {title,createdAt, duration,type:'lecture'};
-  }));
-
-  const assignments=course.assignments
-  let title
-  let createdAt
-  const assigns=assignments.map((assignment)=>{
-   title=assignment.title,
-  createdAt=assignment.createdAt
-  return {title,createdAt,type:'assignment'}
-})
-
-  const quizz=course.quizz
-  let data
-  const quizzes=quizz.map((quiz)=>{
-  const file = quiz.file;
-  const workbook = xlsx.readFile(file);
-  const sheetName = workbook.SheetNames[0];
-  const worksheet = workbook.Sheets[sheetName];
-  data = xlsx.utils.sheet_to_json(worksheet);
-  const title=quiz.title;
-  const createdAt=quiz.createdAt;
-  const length=data.length
-  return{title,length,createdAt,type:'quiz'}
-})
-
-  
-
-  const combinedData = [
-    ...lecturesWithDuration,
-    ...assigns,
-    ...quizzes,
-  ];
-
-    res.status(200).json({success:true,data:combinedData})
+    const lectures = await Promise.all((course.recordings ?? []).map(async lecture => {
+      let duration = null;
+      if (lecture.file?.secure_url) {
+        try {
+          duration = await getVideoDurationInSeconds(lecture.file.secure_url);
+        } catch { /* Duration is optional for the syllabus. */ }
+      }
+      return { title: lecture.filename, createdAt: lecture.createdAt, duration, type: "lecture" };
+    }));
+    const assignments = (course.assignments ?? []).map(({ title, createdAt }) =>
+      ({ title, createdAt, type: "assignment" }));
+    const quizzes = await Promise.all((course.quizz ?? []).map(async quiz => {
+      let length = quiz.questionCount;
+      if (length == null) {
+        const count = quiz.totalmarks / quiz.mark;
+        if (Number.isInteger(count) && count > 0) length = count;
+        else {
+          try { length = (await readQuiz(quiz.file)).length; }
+          catch { length = null; }
+        }
+      }
+      return { title: quiz.title, createdAt: quiz.createdAt, length, type: "quiz" };
+    }));
+    res.status(200).json({ success: true, data: [...lectures, ...assignments, ...quizzes] });
 
   } catch (error) {
     next(error)

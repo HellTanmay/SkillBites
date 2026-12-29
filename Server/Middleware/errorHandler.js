@@ -1,20 +1,10 @@
+import AppError from "../utils/error.js";
 
-
-export const ErrorHandler = (err, req, res, next) => {
-    err.statusCode = err.statusCode || 500;
-    err.message = err.message || 'Something went wrong';
-    if (err.name === 'ValidationError') {
-       const errors= Object.values(err.errors).map(val=>val.message)
-       err.message=  `${errors}`
-       
-    }
-    if(err.code===11000){
-        const name=err.keyValue.email;
-        err.message=`User with email ${name} already exists!`
-    }
-       
-    res.status(err.statusCode).json({ success: false, 
-                                      message:err.message,
-                                      stackTrace:err.stack,
-                                      error:err});
-  }
+export function ErrorHandler(err, req, res, next) {
+  if (res.headersSent) return next(err);
+  const status = err.statusCode || (err.code === 11000 ? 409 :
+    ["ValidationError", "CastError", "MulterError"].includes(err.name) ? 400 : 500);
+  const message = err instanceof AppError && status < 500 ? err.message :
+    status === 409 ? "Record already exists" : status < 500 ? "Invalid request" : "Internal server error";
+  res.status(status).json({ success: false, message });
+}

@@ -15,7 +15,7 @@ export const createCourse = createAsyncThunk("createCourse", async (data) => {
 
     if (!response.ok) {
       const errorData = await response.json();
-      throw new Error(errorData.message || "Failed to create course");
+      return { success: false, message: errorData.message };
     }
 
     const resData = await response.json();
@@ -26,16 +26,12 @@ export const createCourse = createAsyncThunk("createCourse", async (data) => {
 });
 
 export const fetchCourse = createAsyncThunk("fetchCourse", async (category) => {
-  try {
-    let url = `/fetchCourses`;
-    if (category) {
-      url += `?optio=${category}`;
-    }
-    const response = await fetchWithAuth(url, { credentials: "include" });
-    return response?.json();
-  } catch (err) {
-    console.log(err);
-  }
+  const query = category ? "?optio=" + encodeURIComponent(category) : "";
+  const response = await fetchWithAuth("/fetchCourses" + query, { credentials: "include" });
+  if (!response?.ok) throw new Error("Could not load courses");
+  const result = await response.json();
+  if (!Array.isArray(result?.data)) throw new Error("Invalid course list");
+  return result;
 });
 
 export const fetchCourseById = createAsyncThunk("fetchCourseById",async (id,{rejectWithValue}) => {
@@ -157,13 +153,21 @@ export const CourseSlice = createSlice({
       state.loading = false;
     });
     builder.addCase(fetchCourse.fulfilled, (state, action) => {
+      if (state.catalogRequest !== action.meta.requestId) return;
+      state.catalogRequest = null;
+      state.catalogError = false;
       state.courseData = action.payload;
       state.loading = false;
     });
     builder.addCase(fetchCourse.pending, (state, action) => {
+      state.catalogRequest = action.meta.requestId;
+      state.catalogError = false;
       state.loading = true;
     });
     builder.addCase(fetchCourse.rejected, (state, action) => {
+      if (state.catalogRequest !== action.meta.requestId) return;
+      state.catalogRequest = null;
+      state.catalogError = true;
       console.log("error", action.payload);
       state.loading = false;
     });

@@ -48,7 +48,7 @@ export const validatePayment = createAsyncThunk("validatePayment",async ({id, bo
 export const getAllPayments = createAsyncThunk("getAllPayments",async (payment) => {
   let url = `/getOrders/`;
       if (payment) {
-        url += `?payment_id=${payment}`;
+        url += `?payment_id=${encodeURIComponent(payment)}`;
       }
     try {
       const response = await fetchWithAuth(url, {
@@ -64,7 +64,7 @@ export const getAllPayments = createAsyncThunk("getAllPayments",async (payment) 
 export const getPayment = createAsyncThunk("getPayment",async (payment) => {
  
     try {
-      const response = await fetchWithAuth(`/getInvoice?payment_id=${payment}`, {
+      const response = await fetchWithAuth(`/getInvoice?payment_id=${encodeURIComponent(payment)}`, {
         credentials: "include",
       });
       const resdata = await response?.json();

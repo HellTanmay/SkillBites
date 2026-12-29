@@ -151,6 +151,7 @@ const CourseSchema = new Schema(
     duration:{
       type:Number,
     },
+    questionCount: Number,
     totalmarks:{
       type:Number,
     },

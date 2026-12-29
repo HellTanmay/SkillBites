@@ -5,7 +5,7 @@ import Category from "../Models/Category.js";
 import Contact from "../Models/Contact.js";
 import AppError from "../utils/error.js";
 import razorpay from '../Razorypay.js'
-import pdfDocument from "pdfkit";
+import { createCertificate } from "../utils/createCertificate.js";
 
 export const CreateCategory=async(req,res,next)=>{
     try {
@@ -99,89 +99,14 @@ export const certificate=async(req,res,next)=>{
         }
         const marks = course.total;
         const studentMarks = course.enrolled[studentIndex].totalMarks;
-        const studentPerc = (studentMarks * 100) / marks;
+        const studentPerc = marks > 0 ? (studentMarks * 100) / marks : 0;
         if (studentPerc < 75) {
           throw new AppError("You need 75% or above to get the certificate", 400);
         }
-        const doc = new pdfDocument({ layout: "landscape", size: "A4" });
-        const fileName = `certificate_${user.username}_${course.title}.pdf`;
-        res.setHeader("Content-Disposition", `attachment; filename="${fileName}"`);
+        const learner = await User.findById(user.id).select("username");
+        const doc = createCertificate(learner?.username || user.username, course.title, studentPerc);
+        res.attachment("certificate_" + course.id + ".pdf");
         doc.pipe(res);
-    
-        doc.rect(0, 0, doc.page.width, doc.page.height).fill("#fff");
-        const distanceMargin = 20;
-        doc
-          .fillAndStroke("#5a77d8")
-          .lineWidth(20)
-          .lineJoin("square")
-          .rect(
-            distanceMargin,
-            distanceMargin,
-            doc.page.width - distanceMargin * 2,
-            doc.page.height - distanceMargin * 2
-          )
-          .stroke();
-    
-        const logoWidth = 100; // Adjust the width of the logo as needed
-        const logoX = (doc.page.width - logoWidth) / 2;
-        doc
-          .image("./uploads/logo.png", logoX, 25, {
-            fit: [logoWidth, 100],
-            align: "center",
-          })
-          .moveDown(0.5)
-          .fontSize(15)
-          .text("SKILL BITES", { align: "center" });
-    
-        doc.moveDown(3);
-        doc
-          .font("Helvetica-Bold")
-          .fontSize(40)
-          .fill("#000")
-          .text(`CERTIFICATE OF COMPLETION`, { align: "center" });
-        doc.moveDown();
-        doc
-          .fontSize(14)
-          .fill("#000")
-          .text(`This is to certify that`, { align: "center" });
-    
-        doc
-          .font("fonts/Satisfy-Regular.ttf")
-          .fontSize(35)
-          .fill("#000")
-          .text(`${user.username}`, { align: "center" });
-    
-        doc
-          .font("Times-Roman")
-          .fontSize(14)
-          .fill("#000")
-          .text(`has successfully completed the course`, { align: "center" });
-        doc.moveDown();
-        doc
-          .font("Times-Roman")
-          .fontSize(26)
-          .fill("#000")
-          .text(`${course.title}`, { align: "center" });
-        doc.moveDown(0.5);
-        doc
-          .font("Times-Roman")
-          .fontSize(14)
-          .fill("#000")
-          .text(`with an estimated`, { align: "center" });
-        doc
-          .font("Times-Roman")
-          .fontSize(14)
-          .fill("#A4AD32")
-          .text(`${studentPerc.toFixed(2) + "%"}`, {
-            align: "center",
-            underline: true,
-          });
-        doc.moveDown(2);
-        doc
-          .font("Times-Roman")
-          .fontSize(14)
-          .fill("#000")
-          .text(`Date: ${new Date().toLocaleDateString()}`, { align: "center" });
         doc.end();
       } catch (err) {
         next(err);
@@ -247,7 +172,7 @@ export const studentPerformances=async(req,res,next)=>{
           noOfLectures = course.recordings.length;
           noOfAssignments = course.assignments.length;
           const studentMarks = course.enrolled[studentIndex].totalMarks;
-          studentPerformance = parseFloat((studentMarks * 100) / marks);
+          studentPerformance = marks > 0 ? (studentMarks * 100) / marks : 0;
         }
         if (info.role === "Instructor") {
           const purchases = await Purchase.find({ courseId: id });
@@ -269,7 +194,7 @@ export const studentPerformances=async(req,res,next)=>{
               throw new AppError("Student not enrolled in course", 404);
             }
             const studentMarks = enrolledStudent.totalMarks;
-            const percentage = parseFloat((studentMarks * 100) / marks);
+            const percentage = marks > 0 ? (studentMarks * 100) / marks : 0;
             studentsPerformance.push({
               profile: student.photo,
               name: student.username,

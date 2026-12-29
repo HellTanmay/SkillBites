@@ -1,6 +1,6 @@
 import multer from 'multer'
 import  path from 'path';
-import {v4 as uuidv4} from 'uuid'
+import { randomUUID } from 'node:crypto'
 
 // const storage = multer.diskStorage({
 //     destination: 'uploads/', 
@@ -24,7 +24,7 @@ const imageVideoStorage = multer.diskStorage({
     }
   },
   filename: (req, file, cb) => {
-    const uniqueSuffix = uuidv4();
+    const uniqueSuffix = randomUUID();
     const ext = path.extname(file.originalname);
     cb(null, uniqueSuffix + ext);
   }
@@ -39,7 +39,7 @@ const documentStorage = multer.diskStorage({
     }
   },
   filename: (req, file, cb) => {
-    const uniqueSuffix = uuidv4();
+    const uniqueSuffix = randomUUID();
     const ext = path.extname(file.originalname);
     cb(null, uniqueSuffix + ext);
   }

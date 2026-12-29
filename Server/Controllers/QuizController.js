@@ -4,7 +4,7 @@ import Purchase from "../Models/Orders.js";
 import User from "../Models/user.js";
 import AppError from "../utils/error.js";
 import fs from "fs";
-import xlsx from 'xlsx';
+import { readQuiz } from "../utils/quizWorkbook.js";
 
 export const createQuiz=async(req,res,next)=>{
     try {
@@ -22,16 +22,14 @@ export const createQuiz=async(req,res,next)=>{
         if (req.file) {
         newPath=req.file.path
         }
-        const workbook = xlsx.readFile(newPath);
-        const sheetName = workbook.SheetNames[0];
-        const worksheet = workbook.Sheets[sheetName];
-        const data = xlsx.utils.sheet_to_json(worksheet);
+        const data = await readQuiz(newPath);
         let totalMarks = 0;
   
         totalMarks = marks * data.length;
         course.quizz.push({
           title,
           file: newPath,
+          questionCount: data.length,
           mark: marks,
           duration,
           totalmarks: totalMarks,
@@ -58,7 +56,8 @@ export const DisplayQuiz=async(req,res,next)=>{
           throw new AppError("Course not found", 404);
         }
         let quizzes;
-        quizzes = course.quizz;
+        quizzes = course.quizz.map(({ _id, title, mark, duration, totalmarks, createdAt }) =>
+          ({ _id, title, mark, duration, totalmarks, createdAt }));
         res.status(200).json({
             success: true,
             data: quizzes 
@@ -82,10 +81,7 @@ export const fetchQuestions=async(req,res,next)=>{
         if (quizz_id) {
           const quizz = course.quizz.id(quizz_id);
           const file = quizz.file;
-          const workbook = xlsx.readFile(file);
-          const sheetName = workbook.SheetNames[0];
-          const worksheet = workbook.Sheets[sheetName];
-          data = xlsx.utils.sheet_to_json(worksheet);
+          data = await readQuiz(file);
         }
         let quizzData = data;
         if (userInfo.role === "Student") {
@@ -169,10 +165,7 @@ export const SubmitQuiz=async(req,res,next)=>{
         const answers = req.body;
       
         const file = quizz.file;
-        const workbook = xlsx.readFile(file);
-        const sheetName = workbook.SheetNames[0];
-        const worksheet = workbook.Sheets[sheetName];
-        data = xlsx.utils.sheet_to_json(worksheet);
+        data = await readQuiz(file);
         let score = 0;
         data.forEach((row, index) => {
           // Extract correct answer for the current question
@@ -192,15 +185,16 @@ export const SubmitQuiz=async(req,res,next)=>{
         if (studentIndex === -1) {
           throw new AppError("Student not found", 404);
         }
-        const submit = quizz.submitQuiz;
         const marks = quizz.mark * score;
-        course.enrolled[studentIndex].totalMarks += marks;
-        submit.push({
-          student: info.id,
-          marks,
-        });
-        await course.save();
-        res.status(200).json({ success: true, data: submit });
+        const result = await Course.updateOne({
+          _id: id, "enrolled.student": info.id,
+          quizz: { $elemMatch: { _id: quizz._id, "submitQuiz.student": { $ne: info.id } } }
+        }, {
+          $inc: { "enrolled.$[learner].totalMarks": marks },
+          $push: { "quizz.$[test].submitQuiz": { student: info.id, marks } }
+        }, { arrayFilters: [{ "learner.student": info.id }, { "test._id": quizz._id }] });
+        if (!result.modifiedCount) throw new AppError("Quiz already submitted", 409);
+        res.status(200).json({ success: true, data: [{ student: info.id, marks }] });
       } catch (error) {
         next(error);
       }

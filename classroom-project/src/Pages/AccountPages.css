@@ -1,0 +1,65 @@
+.account-document {
+  width: min(800px, 92%);
+  margin: auto;
+  padding: 6rem 0 4rem;
+  min-height: 80vh;
+  color: #241b39;
+}
+.account-document > a { color: #5934bf; font-weight: 600; }
+.account-document h1 { font-size: clamp(1.6rem,4vw,2.1rem); font-weight: 750; margin: 1rem auto 1.25rem 0; }
+.account-paper {
+  background: white;
+  padding: clamp(1.2rem,4vw,2.2rem);
+  border: 1px solid #e4dfef;
+  border-radius: 20px;
+  box-shadow: 0 12px 36px #2917500d;
+}
+.account-actions, .edit-avatar, .receipt-sheet header, .receipt-sheet footer {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .8rem;
+}
+.account-actions { justify-content: flex-end; padding: .5rem 0 1rem; }
+.account-paper .account-actions { border-top: 1px solid #eeeaf5; padding: 1.3rem 0 0; }
+.edit-avatar { background: #f6f3ff; padding: 1.25rem; border-radius: 14px; gap: 1.2rem; }
+.edit-avatar :is(img,span) {
+  width: 80px;
+  height: 80px;
+  border-radius: 50%;
+  object-fit: cover;
+  display: grid;
+  place-items: center;
+  background: #5934bf;
+  color: white;
+  font-size: 1.8rem;
+}
+.account-paper label { display: grid; gap: .45rem; font-weight: 600; font-size: .92rem; min-width: 0; }
+.edit-avatar input { width: 100%; min-width: 0; font-weight: 400; }
+.edit-avatar input::file-selector-button { background: white; border: 1px solid #d7ceee; color: #5432bf; border-radius: 8px; padding: .45rem .75rem; cursor: pointer; }
+.edit-fields, .receipt-sheet dl { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 1.25rem; margin: 1.6rem 0; }
+.edit-fields label:has(textarea) { grid-column: 1/-1; }
+.edit-fields :is(input, textarea, select) {
+  width: 100%;
+  padding: .72rem .85rem;
+  border: 1px solid #d8d3e4;
+  border-radius: 10px;
+  color: #251e36;
+  background: white;
+  font-size: 1rem;
+  font-weight: 400;
+}
+.edit-fields input:read-only { background: #f6f5f9; color: #696377; }
+.edit-fields :focus { outline: 3px solid #e2d8ff; border-color: #6741ce; }
+.receipt-sheet { border-top: 5px solid #6035c6; overflow-wrap: anywhere; }
+.receipt-sheet header { border-bottom: 1px solid #e7e3ef; padding-bottom: 1.2rem; }
+.receipt-sheet header strong { font-size: 1.4rem; margin-right: auto; }
+.receipt-sheet dt, .receipt-sheet span { color: #696178; font-size: .88rem; font-weight: 500; }
+.receipt-sheet dd { margin: .25rem 0 0; font-weight: 600; }
+.receipt-sheet section { display: grid; gap: .3rem; background: #f6f3ff; border-radius: 12px; padding: 1.2rem; }
+.receipt-sheet footer { justify-content: space-between; padding: 1.4rem 0 0; background: white; color: #5432bf; font-size: 1.35rem; }
+@media(max-width: 580px) {
+  .edit-fields, .receipt-sheet dl { grid-template-columns: minmax(0,1fr); }
+  .account-actions > h1 { margin-bottom: 0; }
+  .account-document > .account-actions button { width: 100%; }
+}

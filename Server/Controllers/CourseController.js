@@ -1,3 +1,9 @@
+function catalogCourse(course, userId) {
+  const data = course.toObject();
+  data.enrolled = data.enrolled.map(row => String(row.student) === userId ? { student: userId } : {});
+  return data;
+}
+
 import cloudinary from "../cloudinary.js";
 import Course from "../Models/Course.js";
 import Purchase from "../Models/Orders.js";
@@ -57,7 +63,7 @@ export const fetchAllCourses=async(req,res,next)=>{
             .sort({ createdAt: 1 });
         } else {
           courses = await Course.find({ approved: true })
-          .select("-assignments -recordings -quizz -total")
+          .select("-assignments -recordings -quizz -total -enrolled.totalMarks")
             .populate("author", ["username"])
             // .populate("category",["name"])
             .populate("enrolled", ["id", "username"])
@@ -67,7 +73,7 @@ export const fetchAllCourses=async(req,res,next)=>{
         if (optio) {
           courses = courses.filter((course) => course.category.includes(optio));
         }
-        res.status(200).json({ success: true, data: courses });
+        res.status(200).json({ success: true, data: role === "Admin" ? courses : courses.map(course => catalogCourse(course, req.user.id)) });
       } catch (error) {
         next(error);
       }
@@ -77,11 +83,11 @@ export const fetchCourseById=async(req,res,next)=>{
   try{
     const { id } = req.params;
     const courseDoc = await Course.findById(id).populate("author", ["username", "photo" ])
-    .select("-assignments -recordings -quizz -total");
+    .select("-assignments -recordings -quizz -total -enrolled.totalMarks");
     if(!courseDoc){
       throw new AppError('Course not found',404) 
     }
-    res.status(200).json({success:true,data:courseDoc});
+    res.status(200).json({success:true,data:catalogCourse(courseDoc, req.user.id)});
   }catch(err){
     next(err)
   }
@@ -110,14 +116,14 @@ export const fetchMyCourse=async(req,res,next)=>{
             "author",
             ["username"]
           )
-          .select("-assignments -recordings -quizz -total")
+          .select("-assignments -recordings -quizz -total -enrolled.totalMarks")
           const paymentIdMap = purchase.reduce((acc, purchase) => {
-            acc[purchase.courseId.toString()] = purchase.paymentId;
+            if (purchase.courseId) acc[purchase.courseId.toString()] = purchase.paymentId;
             return acc;
           }, {});
           courses = courses.map((course) => {
             const paymentId = paymentIdMap[course._id.toString()];
-            return { ...course.toObject(), paymentId };
+            return { ...catalogCourse(course, userId), paymentId };
           });
         }
         res.json({ success: true, data: courses });
@@ -143,7 +149,7 @@ export const approveCourse=async(req,res,next)=>{
         }
         if (status) {
           course.approved = true;
-          course.save();
+          await course.save();
           return res.status(200).json({ success: true, data: course });
         } else {
           throw new AppError("Something went wrong", 400);
@@ -158,12 +164,10 @@ export const deleteCourse=async(req,res,next)=>{
         const role = req.user.role;
         const id = req.user.id;
         const courseId = req.query.courseId;
-        const author = await Course.find({ author: id });
-        if (role == "Student" || !author) {
-            throw new AppError("You dont have permission to enter this route", 403);
-        }
-    
-        const course = await Course.findOneAndDelete({ _id: courseId });
+        if (!["Instructor", "Admin"].includes(role)) throw new AppError("Forbidden", 403);
+        if (typeof courseId !== "string") throw new AppError("Course ID required", 400);
+        const filter = role === "Admin" ? { _id: courseId } : { _id: courseId, author: id };
+        const course = await Course.findOneAndDelete(filter);
         if (!course) {
             throw new AppError("Course not found", 404);
         }

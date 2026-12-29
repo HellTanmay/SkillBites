@@ -42,42 +42,44 @@ To run this project, you will need to add the following environment variables to
 
 `JWT_SECRET`= "your jwt secret"
 
-`JWT_REFRESH_SECRET`= "your jwt refresh secret"
+Set `NODE_ENV=production` on HTTPS deployments. For a separate frontend set `FRONTEND_ORIGINS` to a comma-separated list of trusted exact origins (no trailing slash). Prefer same-site hosting because browsers can block third-party cookies.
 
-### Navigate to classroom-project
+For an initial administrator, set `ADMIN_EMAIL` and `ADMIN_PASSWORD` in the server environment before running `npm run seed`. The seed command leaves existing users unchanged. Remove these variables after setup.
 
-    cd classroom-project
-    touch .env
+Session cookies use a ten-minute signed access token and a rotating random refresh credential with a fixed seven-day lifetime. MongoDB stores a digest in the sessions collection. Previous JWT refresh cookies are incompatible, so users must sign in again. Deploy the client and API together. Non-browser clients must send `X-SkillBites: 1` for state-changing requests. Run `node --test` in Server for the session tests.
 
-`REACT_APP_API_URL`= 'your backend localhost url'
-`REACT_APP_RAZORPAY_API_KEY`= 'your razorpay api key'
+### Frontend configuration
+
+Set these in `classroom-project/.env.local` when you need to override the defaults.
+
+```dotenv
+VITE_API_URL=http://localhost:4000
+VITE_RAZORPAY_API_KEY=your_public_razorpay_key
+```
+
+The API defaults to port 4000 during local development and to the frontend origin in production. Set `VITE_API_URL` at build time when deploying the API separately. The previous `REACT_APP_API_URL` and `REACT_APP_RAZORPAY_API_KEY` names still work.
 
 ## Installation
 
-Clone the project
+Use Node.js 24.15 or newer in the 24.x LTS line, or Node.js 26 or newer. Run these commands from the repository root.
 
 ```bash
-  git clone https://github.com/HellTanmay/SkillBites.git
+npm ci --prefix Server
+npm ci --prefix classroom-project
 ```
-Install classroom-project with npm
+
+Start the API and frontend in separate terminals.
 
 ```bash
-  cd classroom-project
-  npm install
+npm run dev --prefix Server
+npm start --prefix classroom-project
 ```
 
-Install Server with npm
-
-```bash
-  cd Server
-  npm install
-```
-Run the project
+Open http://localhost:3000. To test and build the frontend, run the following commands.
 
 ```bash
-  cd classroom-project
-  npm start
-  cd ..
-  cd Server
-  npm start
+npm test --prefix classroom-project
+npm run build --prefix classroom-project
 ```
+
+Deploy `classroom-project/build` as the static site, or start the API with `npm start --prefix Server` to serve the built frontend and API together.
